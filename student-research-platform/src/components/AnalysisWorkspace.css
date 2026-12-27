@@ -1,6 +1,8 @@
 .analysis-workspace { display:grid; grid-template-columns:190px minmax(0,1fr); gap:28px; min-height:640px; color:#293e31; }
 .analysis-workspace-nav { border-right:1px solid #dfe7df; padding-right:20px; }
 .analysis-papers { background:#f4f8f4; padding:14px 18px; margin:14px 0; border-radius:14px; overflow-wrap:anywhere; font-size:14px; line-height:1.6; }
+.exploration-progression { border-left:3px solid #77a488; padding:4px 14px; margin:12px 0; font-size:14px; line-height:1.65; }
+.exploration-progression strong { color:#24533d; }
 .analysis-papers summary { color:#294d36; cursor:pointer; font-weight:700; }
 .analysis-papers div { display:grid; gap:4px; border-top:1px solid #dfe7df; padding:12px 0; }
 .analysis-papers a { color:#185942; text-decoration:underline; text-underline-offset:3px; }
@@ -14,6 +16,12 @@
 .analysis-workspace-nav nav button { display:flex; gap:10px; text-align:left; font-size:13px; line-height:1.6; }
 .analysis-workspace-nav nav button[aria-pressed=true] { background:#52735e; border-color:#52735e; color:white; }
 .analysis-workspace-main { min-width:0; }
+.progression-preview { margin-bottom:24px; overflow-wrap:anywhere; }
+.progression-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px; margin:18px 0; }
+.progression-pair > div { padding:18px; background:#eff6ee; border-radius:16px; }
+.progression-pair > div + div { background:#edf3fa; }
+.progression-pair small { display:block; margin:6px 0 12px; color:#526456; }
+.progression-pair p { line-height:1.65; margin:0; }
 .analysis-workspace-main header h3 { font-size:26px; line-height:1.4; margin:8px 0 24px; letter-spacing:-.7px; }
 .analysis-flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:24px; }
 .analysis-flow > div { position:relative; padding:14px 10px; border-radius:15px; background:#edf4ec; text-align:center; }

@@ -16,6 +16,8 @@ export default function AnalysisWorkspace({analysis,loading,message,scope,warnin
   useEffect(()=>{heading.current?.focus();},[active]);
   useEffect(()=>{if(exploring) {explorationScreen.current?.querySelector("summary")?.focus({preventScroll:true});explorationScreen.current?.scrollIntoView?.({block:"start"});}},[exploring]);
   const sections=analysisPages(analysis);
+  const featured=analysis && !loading && exploration?.choices?.[0]?.courses?.length===2
+    ? exploration.choices[0] : null;
   const chapters=Object.values(sections.reduce((items,section,index)=>{items[section.number] ||= {...section,index};return items;},{}));
   const subjects=new Map();
   for(const record of records) { const name=record.subject || "과목 미입력";subjects.set(name,(subjects.get(name)||0)+1); }
@@ -32,10 +34,26 @@ export default function AnalysisWorkspace({analysis,loading,message,scope,warnin
     </aside>
     <div className="analysis-workspace-main">
       {readOnly && <div className="analysis-note-restored"><p>저장된 분석 노트예요. 새 분석을 하려면 원본 자료를 다시 확인해 주세요.</p><button type="button" onClick={onResume}>이 자료로 새 분석 준비</button></div>}
+      {featured && active===0 ? <section className="progression-preview" aria-label="다음 학년 융합 탐구 추천">
+        <header><p className="student-eyebrow">{featured.targetGrade} 추천 탐구 · {featured.subject}</p>
+          <h3>{featured.question}</h3></header>
+        <AnalysisParagraph text={featured.newStep} />
+        <div className="progression-pair">
+          {featured.courses.map(course=><div key={course.subject}>
+            <strong>{course.subject} · {course.semesters.join("·")}학기</strong>
+            <small>{course.area}</small>
+            <AnalysisParagraph text={course.role} />
+          </div>)}
+        </div>
+        <p className="workspace-caption">두 과목을 잇는 근거 · {featured.bridge}</p>
+        <p className="workspace-caption"><a href="https://www.gpoe.kr/gochon-h/na/ntt/selectNttInfo.do?mi=1015&bbsId=102&nttSn=1136402" target="_blank" rel="noreferrer">고촌고 편제표 ↗</a> · 2026. 8. 26. 기준이며 실제 개설 여부는 달라질 수 있어요.</p>
+        <button type="button" onClick={()=>setExploring(true)}>융합 주제 비교하기 →</button>
+      </section> : <>
       <header><p className="student-eyebrow">기록에서 다음 탐구로</p><h3>{loading ? "활동의 연결을 분석하고 있어요" : analysis ? "나의 활동을 한눈에" : "분석을 완료하지 못했어요"}</h3></header>
       <div className="analysis-flow" aria-label="분석에 사용한 자료의 연결">
         {[{label:"활동 기록",value:`${records.length}개`},{label:"관련 과목",value:`${subjects.size}개`},{label:"선생님 첨부",value:`${files.length}개`},{label:"다음 탐구",value:analysis ? "제안 확인" : "분석 중"}].map(item=><div key={item.label}><small>{item.label}</small><strong>{item.value}</strong></div>)}
       </div>
+      </>}
       {loading && <ExplorationLoading title={fileProgress ? "첨부 자료의 본문을 읽고 있어요":"AI가 활동 분석과 탐구 주제를 작성하고 있어요"} description={fileProgress || "읽은 자료의 근거와 교과 개념을 연결합니다. 서버에 접수된 분석은 화면을 닫아도 계속되고 노트에 저장돼요."} cancelLabel="자료 선택으로 돌아가기" onCancel={onBack} />}
       {message && <div className="analysis-workspace-error" role="alert"><p>{message}</p><button type="button" disabled={loading} onClick={onRetry}>다시 분석</button></div>}
       {warning && <p className="workspace-caption" role="status">{warning}</p>}

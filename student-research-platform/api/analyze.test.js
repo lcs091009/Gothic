@@ -5,9 +5,20 @@ import { createAnalyzeHandler, MAX_BODY_BYTES } from "./analyze.js";
 const env = { SUPABASE_URL: "https://test.supabase.co", SUPABASE_PUBLISHABLE_KEY: "public-test", NVIDIA_API_KEY: "fake-test-only" };
 const user = { id: "student-1", email: "27-1234@gochon.hs.kr", email_confirmed_at: "2026-01-01" };
 const materialId = "00000000-0000-4000-8000-000000000001";
+const nextStep = {
+  bridge:"전환점",
+  courses:[
+    {subject:"미적분Ⅱ",area:"미분법",role:"시점에 따른 변화율로 전환점을 예측해요."},
+    {subject:"확률과 통계",area:"통계",role:"다른 기간의 자료로 전환점 예측 오차를 비교해요."}
+  ],
+  newStep:"관측한 변화가 다른 기간에도 재현되는지 확인해요.",
+  method:"자료를 기간별로 나누고 예측 오차를 대조해요.",
+  interpretation:"새 기간에서 오차가 커지면 기존 설명을 재검토해요.",
+  why:"공개 자료만으로 두 주 안에 검증할 수 있어요."
+};
 const explorationReply = {intro:"온도 효과를 비교해 볼 수 있어요. [R1]",choices:[
-  {title:"반복 측정",question:"반복 횟수에 따라 결과는 얼마나 달라질까?",why:"측정 신뢰성 확인",connection:"이전 온도 기록의 반복 여부와 결과 해석이 연결됨"},
-  {title:"조건 비교",question:"다른 온도에서도 비슷한 결과가 나올까?",why:"조건 확장",connection:"선택한 온도 질문과 효소의 성질이 연결됨"}]};
+  {...nextStep,title:"전환점의 예측 오차",question:"변화율로 예측한 전환점이 다른 기간에도 성립할까?",connection:"이전 온도 기록의 반복 여부와 결과 해석이 연결됨"},
+  {...nextStep,title:"관측 주기와 예측 편향",question:"관측 간격이 길면 전환점이 실제보다 늦게 나타날까?",connection:"선택한 온도 질문과 측정 간격이 연결됨"}]};
 function fixture(overrides = {}) {
   const tables = {
     profiles: { data: { role: "student" } },
@@ -369,7 +380,7 @@ test("both reports and Crossref abstracts reach a single joint analysis, only va
   const abstract="Solar photovoltaic temperature effect and energy output are compared across test conditions. ".repeat(2);
   const text=JSON.stringify({analysis:"01 탐구활동 요약\n[R1]과 [R2]를 연결해요. [P1] [P99]",
     exploration:{intro:"출력과 온도를 함께 비교해요.",choices:[
-      {question:"패널 온도에 따라 발전량이 어떻게 변할까요?",connection:"측정 조건과 출력의 관계 [P1]",sourceRefs:["R1","R2"]},
+      {...nextStep,question:"패널 온도에 따라 발전량이 어떻게 변할까요?",connection:"[R1] 출력과 [R2] 측정 조건의 관계 [P1]",sourceRefs:["R1","R2"]},
       {question:"단독 주제",connection:"첨부를 중복 사용",sourceRefs:["R1","D1","R99"]},
     ]}});
   const queries=[];
@@ -412,7 +423,7 @@ test("two attachments from one teacher bundle are combined even when paper looku
   const f=fixture({tables:{research_records:{data:[]},teacher_shared_files:{data:[{id:materialId,file_name:"과제",attachments:[{id:"a",name:"풍력.pdf"},{id:"b",name:"전력.pdf"}]}]}},
     fetchPapers:async()=>{throw new Error("offline");},
     raw:JSON.stringify({choices:[{message:{content:JSON.stringify({intro:"자료 비교",choices:[
-      {question:"발전량 차이",connection:"풍속과 전력 비교",sourceRefs:["D1","D2"]},
+      {...nextStep,question:"발전량 차이",connection:"[D1]의 풍속과 [D2]의 전력 비교",sourceRefs:["D1","D2"]},
       {question:"첨부와 묶음 중복",connection:"한 파일만 사용",sourceRefs:["D1","T1"]},
     ]})}}]})});
   const response=await f.call({body:{explorationPath:[],documentTexts:[bodyText("a","풍력"),bodyText("b","전력")]}});
@@ -444,13 +455,13 @@ test("follow-up never exposes unrelated new topic choices returned by the model"
 });
 
 test("initial structured response renders analysis separately from recommendations",async()=>{
-  const payload={analysis:"1. 핵심 흐름\n자료의 온도 비교 [R1]",exploration:{intro:"생명과학과 연결",choices:[{title:"생명과학 · 효소",subject:"생명과학",question:"효소 활성은 어떻게 달라질까?",connection:"자료의 온도 기록"}]}};
+  const payload={analysis:"1. 핵심 흐름\n자료의 온도 비교 [R1]",exploration:{intro:"생명과학과 연결",choices:[{...nextStep,title:"생명과학 · 효소",subject:"생명과학",question:"효소 활성은 어떻게 달라질까?",connection:"자료의 온도 기록"}]}};
   const f=fixture({raw:JSON.stringify({choices:[{message:{content:JSON.stringify(payload)}}]})});
-  const response=await f.call();assert.equal(response.code,200);assert.match(response.body.analysis,/효소 실험/);assert.doesNotMatch(response.body.analysis,/"choices"|"analysis"/);assert.equal(response.body.exploration.choices[0].subject,"생명과학");
+  const response=await f.call();assert.equal(response.code,200);assert.match(response.body.analysis,/효소 실험/);assert.doesNotMatch(response.body.analysis,/"choices"|"analysis"/);assert.equal(response.body.exploration.choices[0].subject,"미적분Ⅱ × 확률과 통계");
 });
 
 test("initial and follow-up requests both ask for natural polite guidance, with validated source labels",async()=>{
-  const reply={...explorationReply,choices:explorationReply.choices.map(choice=>({...choice,subject:"화학",sourceRefs:["R2","R1"]}))};
+  const reply={...explorationReply,choices:explorationReply.choices.map(choice=>({...choice,subject:"화학",connection:"[R2]의 관찰에 [R1]의 함수를 적용해요.",sourceRefs:["R2","R1"]}))};
   for(const explorationPath of [undefined,[]]) {
     const text=explorationPath===undefined ? JSON.stringify({analysis:"1. 핵심 흐름\n교과 연결",exploration:reply}) : JSON.stringify(reply);
     const f=fixture({tables:{research_records:{data:[{subject:"수학",title:"함수 비교"},{subject:"생명과학",title:"효소 실험"}]}},raw:JSON.stringify({choices:[{message:{content:text}}]})});

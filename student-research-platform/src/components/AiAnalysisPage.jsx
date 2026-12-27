@@ -236,7 +236,7 @@ function AiAnalysisPage({ academicProfile, records = [], teacherSharedFiles = []
       <div style={styles.noticeBox}>
         <h3 style={styles.infoTitle}>분석 방식</h3>
         <p style={styles.text}>
-          선택한 기록(최대 48개)과 첨부를 함께 읽고 공통 질문을 찾아요. 기록 본문 합계 9만 6천 자, 첨부 합계 24만 자를 넘으면 자료별로 분량을 나눠 발췌해요.
+          선택한 기록과 첨부를 함께 읽고 기존 활동으로 풀지 못한 질문을 찾아요. 1·2학년은 다음 학년 편제의 두 과목을 연결해 새 탐구를 추천해요. 개설과 수강 여부는 학교에서 확인해 주세요. 최대 48개 기록을 선택할 수 있어요. 기록 본문 합계 9만 6천 자, 첨부 합계 24만 자를 넘으면 자료별로 분량을 나눠 발췌해요.
           관련 논문은 공개 학술 용어로 Crossref에서 검색해요. 검색에는 학생 이름이나 보고서 원문을 보내지 않아요.
         </p>
       </div>

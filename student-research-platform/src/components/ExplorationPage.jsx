@@ -60,6 +60,15 @@ export default function ExplorationPage({seed,records,files,extraContext,onBack,
         <article className="analysis-section" aria-live="polite">{chosen ? <p className="exploration-key-point"><ExplorationEmphasis text={step.result.intro} /></p>:<details><summary>추천 근거 요약 보기</summary><p className="exploration-key-point"><ExplorationEmphasis text={step.result.intro} /></p></details>}</article>
         {!chosen && !!step.result.choices.length && <div className="exploration-choices">{step.result.choices.map(choice=><article className="exploration-choice-card" key={choice.question}>
           <SubjectConnection sources={choice.sources || []} subject={choice.subject || subject} /><h4>{choice.title}</h4>
+          {choice.courses?.length===2 && <div className="exploration-progression">
+            <strong>{choice.targetGrade} 연계 · 새로 확인할 점</strong>
+            <p>{choice.newStep}</p>
+            <strong>두 과목을 잇는 근거 · {choice.bridge}</strong>
+            {choice.courses.map(course=><p key={course.subject}>
+              <strong>{course.subject} · {course.semesters.join("·")}학기 · {course.area}</strong><br />
+              {course.role}
+            </p>)}
+          </div>}
           <details><summary>이 주제를 추천한 이유</summary><p>{choice.question}</p><p><ExplorationEmphasis text={choice.connection || choice.why || "자료와의 연결 근거를 확인해 주세요."} /></p></details>
           <button type="button" disabled={!latest || loading || readOnly} onClick={()=>{const next=choice.subject || subject;setSubject(next);generate([choice.question],true,next,{sources:choice.sources || [],subject:next,title:choice.title});}}>이 주제로 탐구하기 →</button>
         </article>)}</div>}

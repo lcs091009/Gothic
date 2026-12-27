@@ -6,6 +6,7 @@ import { buildAnalysisContext, RECORD_SCAN_LIMIT, SYSTEM_PROMPT } from "../serve
 import { MAX_ANALYSIS_MATERIALS, selectTeacherMaterials } from "../src/lib/analysisMaterials.js";
 import { EXPLORATION_VOICE,integratedChoices,choiceWithSources,CHOICE_FORMAT, validExplorationSubject, validExplorationPath, explorationPrompt, parseExploration, parseInitialAnalysis, readableReferences } from "../server/exploration.js";
 import {ANALYSIS_TIMEOUT_MS,withinAnalysisDeadline} from "../server/analysisDeadline.js";
+import {PROGRESSION_FORMAT,progressionChoices,progressionReport} from "../server/nextGrade.js";
 import {findPapers} from "../server/researchPapers.js";
 
 export const MAX_BODY_BYTES = 2_500_000;
@@ -15,6 +16,17 @@ export const AI_OUTPUT_TOKENS=6400;
 const withoutReasoning=text=>typeof text==="string" ? text
   .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,"")
   .replace(/<\|channel>thought[\s\S]*?(?:<channel\|>|$)/gi,"").trim():"";
+
+function buildProgressionPrompt() {
+  return `${SYSTEM_PROMPT.split("출력 형식:")[0]}
+${EXPLORATION_VOICE}
+출력 형식: {"analysis":"01 탐구활동 요약\\n...\\n02 기존 탐구활동의 보완점\\n...","exploration":{"intro":"공통 질문과 연결 이유","choices":[],"guidelines":[]}}
+analysis에는 01과 02만 쓴다. 01에서 학생의 자료로부터 남는 의문을 간결하게 밝힌다. 여러 자료가 있으면 함께 풀어야 할 의문 하나로 통합한다. 02에는 이전 방법으로 판별할 수 없던 문제를 짚는다. 각 항목에서 실제 근거 번호를 쓴다. 기존 조건을 다시 나열하지 않는다.
+03 심화·융합 탐구 방향, 04 후속 탐구활동, 05 종합 추천은 서버가 choices로 조립한다. 모든 제안은 choices에만 넣는다. 아래 형식에서 세 가지를 작성한다.
+${CHOICE_FORMAT}
+${PROGRESSION_FORMAT}
+반드시 각 choice에 courses, bridge, newStep, method, interpretation, why, connection, sourceRefs를 포함한다. 세 가지 모두 원래 질문을 넘어서는지 점검하고 유효한 JSON만 출력한다.`;
+}
 
 export function providerFailure(status) {
   if (status === 401 || status === 403) return {
@@ -173,6 +185,9 @@ return async function handler(request, response) {
     });
     scope.teacherAttachments = teacherSharedFiles.reduce((sum,material)=>sum+(material.attachments?.length || (material.file_id ? 1 : 0)),0);
 
+    const nextGrade=data.academic.nextGrade;
+    const systemPrompt=explorationPath!==undefined ? explorationPrompt(SYSTEM_PROMPT,explorationSubject)
+      : nextGrade ? buildProgressionPrompt() : SYSTEM_PROMPT + `\n${EXPLORATION_VOICE}\n첫 분석의 analysis에는 위 5개 항목을 1,600~2,400자 내외로 작성한다. exploration.choices에는 04의 세 활동을 같은 순서로 하나씩 담는다. intro와 각 연결 이유는 각각 200자 내외로 쓴다. 과목명은 주제를 선정한 뒤 실제 적용한 방법을 기준으로 붙인다. 첨부 본문이 있으면 자료의 구체적 내용을 근거로 주제 3개를 제안한다. 위 5개 항목의 설명은 analysis 문자열에 넣고, 주제 선택지는 exploration 객체에 넣어 전체를 {"analysis":"5개 항목의 설명", "exploration":{"intro":"자료의 연결 설명","choices":[{"title":"과목과 주제","subject":"교과 이름","sourceRefs":["R1","R2"],"question":"탐구 질문","connection":"자료의 근거"}],"guidelines":[]}} 형태의 유효한 JSON으로 출력한다. 코드블록과 JSON 바깥 설명은 쓰지 않는다. exploration 객체 규칙: ${CHOICE_FORMAT}`;
     const providerStartedAt=Date.now();
     let nvidiaResponse, nvidiaRawText, usedModel;
     for (const model of [...new Set([AI_MODEL,...(fallbackModel ? [fallbackModel]:[])])]) {
@@ -190,7 +205,7 @@ return async function handler(request, response) {
           body: JSON.stringify({
             model,
             messages: [
-              { role: "system", content: explorationPath !== undefined ? explorationPrompt(SYSTEM_PROMPT, explorationSubject) : SYSTEM_PROMPT + `\n${EXPLORATION_VOICE}\n첫 분석의 analysis에는 위 5개 항목을 1,600~2,400자 내외로 작성한다. exploration.choices에는 04의 세 활동을 같은 순서로 하나씩 담는다. intro와 각 연결 이유는 각각 200자 내외로 쓴다. 과목명은 주제를 선정한 뒤 실제 적용한 방법을 기준으로 붙인다. 첨부 본문이 있으면 자료의 구체적 내용을 근거로 주제 3개를 제안한다. 위 5개 항목의 설명은 analysis 문자열에 넣고, 주제 선택지는 exploration 객체에 넣어 전체를 {"analysis":"5개 항목의 설명", "exploration":{"intro":"자료의 연결 설명","choices":[{"title":"과목과 주제","subject":"교과 이름","sourceRefs":["R1","R2"],"question":"탐구 질문","connection":"자료의 근거"}],"guidelines":[]}} 형태의 유효한 JSON으로 출력한다. 코드블록과 JSON 바깥 설명은 쓰지 않는다. exploration 객체 규칙: ${CHOICE_FORMAT}` },
+              { role: "system", content: systemPrompt },
               { role: "user", content: userPrompt + paperContext + `\n선택한 과목(참고용): ${JSON.stringify(explorationSubject)}` + (explorationPath !== undefined ? `\n심화탐구 선택 과목(교과 이름 데이터): ${JSON.stringify({explorationSubject:explorationSubject.trim()})}\n학생이 선택한 질문 경로(수행 결과가 아님): ${JSON.stringify(explorationPath)}` : "") },
             ],
             temperature: 0.6,
@@ -271,20 +286,20 @@ return async function handler(request, response) {
         return marker;
       });
     const proposals=explorationPath?.length ? [] : exploration?.choices || [];
-    const combined=integratedChoices(proposals,data);
+    const combined=progressionChoices(integratedChoices(proposals,data),data);
     const payload={
-      analysis: explorationPath !== undefined ? "" : readable(initial.analysis),
+      analysis: explorationPath !== undefined ? "" : readable(progressionReport(initial.analysis,combined,nextGrade)),
       exploration: exploration ? {intro:readable(exploration.intro),choices:combined.map(c=>choiceWithSources(c,records,teacherSharedFiles,readable,data.documents)),
         guidelines:(exploration.guidelines || []).map(item=>({...item,title:readable(item.title),detail:readable(item.detail),question:readable(item.question).slice(0,400)}))} : null,
       scope,
       timings:{preparationMs:providerStartedAt-startedAt,providerMs:Date.now()-providerStartedAt,totalMs:Date.now()-startedAt},
       providerModel: usedModel,
       fallbackUsed: Boolean(fallbackModel && usedModel === fallbackModel),
-      warning: [combined.length<proposals.length ? "두 자료를 함께 사용한 근거가 없는 추천 카드는 제외했어요.":"",
+      warning: [combined.length<proposals.length ? "자료 연결이나 다음 학년의 과목별 역할이 불분명하거나 기존 제목과 중복된 제안은 제외했어요.":"",
         normalized.languageOmitted ? "한국어로 정리하지 못한 일부 문장은 생략했어요. 표시된 근거와 설명부터 확인해 주세요.":"",
         initial?.formatRecovered || exploration?.formatRecovered ? "응답 형식이 일부 달라 확인된 설명만 표시했어요. 탐구 안내가 비어 있으면 같은 자료로 주제 추천을 다시 요청할 수 있어요.":"",
         choice.finish_reason === "length" ? "응답 길이 제한으로 분석 일부가 생략되었을 수 있습니다." : "",
-        exploration && !explorationPath?.length && !exploration.choices.length ? "설명은 받았지만 주제 선택지는 반환되지 않았습니다. 직접 주제를 입력하거나 주제 제안을 다시 요청할 수 있어요." : ""].filter(Boolean).join(" ") || null,
+        exploration && !explorationPath?.length && !combined.length ? "검증된 주제가 없어요. 직접 주제를 입력하거나 주제 제안을 다시 요청할 수 있어요." : ""].filter(Boolean).join(" ") || null,
     };
     // Persist bibliographic metadata, never the retrieved abstracts.
     const references={status:literature.status,papers:literature.papers.map(({ref,title,year,journal,doi})=>
