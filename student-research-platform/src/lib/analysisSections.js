@@ -1,11 +1,16 @@
-const feedbackTitles=["탐구활동 요약","기존 탐구활동의 보완점","교과과정과 연계한 발전 방향","후속 탐구활동 세 가지","종합 추천"];
+const feedbackTitles=["탐구활동 요약","기존 탐구활동의 보완점","심화·융합 탐구 방향","후속 탐구활동 세 가지","종합 추천"];
 const legacyTitles=["핵심 흐름","교과 연결","다음 탐구","기록 보완과 바로 할 일"];
 export function analysisSections(text) {
   const lines=String(text || "").split(/\r?\n/);
   const headings=lines.map(line=>line.trim().replace(/^#{1,6}\s*/,"").replace(/\*\*/g,"")
     .replace(/^(?:0?[1-5]|[①②③④⑤])[.．):、\s]*/,"").replace(/\s*[:：]$/,"")
     .replace(/^기록 보완과 선택 가능한 준비$/,legacyTitles[3]));
-  const titles=headings.some(title=>feedbackTitles.includes(title)) ? feedbackTitles : legacyTitles;
+  if(headings.includes("교과과정과 연계한 발전 방향")) {
+    return splitSections(lines, headings, feedbackTitles.map((title,i)=>i===2 ? "교과과정과 연계한 발전 방향" : title));
+  }
+  return splitSections(lines, headings, headings.some(title=>feedbackTitles.includes(title)) ? feedbackTitles : legacyTitles);
+}
+function splitSections(lines, headings, titles) {
   const sections=titles.map((title,index)=>({title,number:index+1,lines:[]}));
   let active=0,found=false;
   for(const [i,line] of lines.entries()) {

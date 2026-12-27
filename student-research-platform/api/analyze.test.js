@@ -327,7 +327,10 @@ test("subject focus reaches the provider as data and persists through follow-up 
     const r=await f.call({body:{explorationSubject:"생명과학Ⅱ",explorationPath:path}});
     assert.equal(r.code,200);
     const messages=JSON.parse(f.providerCalls[0].options.body).messages;
-    assert.match(messages[0].content,/이 과목의 개념과 실제 자료/);
+    assert.match(messages[0].content,/선택 과목은 참고만/);
+    assert.match(messages[0].content,/융합 탐구를 첫 번째로/);
+    assert.match(messages[0].content,/오차·교란 요인/);
+    assert.match(messages[0].content,/원래 주제와 학생에게 맞게 확장한 질문을 구분/);
     assert.match(messages[0].content,/원자료가 없거나 일부만 읽혔으면 한계를 먼저 밝힌다/);
     assert.match(messages[1].content,/"explorationSubject":"생명과학Ⅱ"/);
     assert.doesNotMatch(messages[0].content,/생명과학Ⅱ/);
