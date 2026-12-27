@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analysisSections } from "./analysisSections.js";
+
+test("PDF feedback keeps all five sections and activity labels", () => {
+  const sections = analysisSections("01 탐구활동 요약\n요약\n02 기존 탐구활동의 보완점\n보완\n03 교과과정과 연계한 발전 방향\n교과\n04 후속 탐구활동 세 가지\n① 주제와 목적\n**05 종합 추천**\n추천");
+  assert.deepEqual(sections.map(section => section.lines), [["요약"], ["보완"], ["교과"], ["① 주제와 목적"], ["추천"]]);
+});
 import { materialOptions, selectTeacherMaterials } from "./analysisMaterials.js";
 
 test("analysis sections preserve legacy answers and hostile text as text",()=>{
