@@ -64,3 +64,9 @@ test("a different number range or wording cannot turn the previous title into a 
     assert.deepEqual(progressionChoices([{...choice,title}],data),[]);
   }
 });
+
+test("a question copied from a report body is caught even when the file name differs",()=>{
+  const data=context(2);
+  data.activities[0].content="탐구 질문: "+choice.question+"\n기존 결론";
+  assert.deepEqual(progressionChoices([choice],data),[]);
+});

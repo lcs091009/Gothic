@@ -49,6 +49,17 @@ function fixture(overrides = {}) {
       providerCalls.push({ url, options });
       if(overrides.hangProvider) return new Promise(()=>{});
       if (overrides.fetchError) throw overrides.fetchError;
+      const {messages}=JSON.parse(options.body);
+      if(messages[0].content.includes("독립 심사자")) {
+        const input=JSON.parse(messages[1].content);
+        const reviews=input.candidates.map(({id})=>({id,novel:true,integrated:true,supported:true,paperRequired:false,
+          scores:[4,4,4,4],group:id,reason:"측정 기준을 달리해 원래 설명을 검증해요."}));
+        const verdict=overrides.judge ? overrides.judge(input) : {reviews};
+        return {ok:true,text:async()=>JSON.stringify({choices:[{message:{content:JSON.stringify(verdict)}}]})};
+      }
+      if(messages[0].content.includes("탈락한 이유를 반영")) {
+        return {ok:true,text:async()=>JSON.stringify({choices:[{message:{content:JSON.stringify({intro:"새 후보",choices:overrides.revisions || []})}}]})};
+      }
       const reply = overrides.providerResponses?.[providerCalls.length - 1] || overrides;
       return { ok: reply.ok ?? true, status: reply.status || 200,
         text: async () => overrides.hangBody ? new Promise(()=>{}) : reply.raw ?? JSON.stringify({ choices: [{ message: { content: "분석 완료" } }] }) };
@@ -356,14 +367,14 @@ test("invalid subjects are rejected before quota or provider calls",async()=>{
   const f=fixture();assert.equal((await f.call({body:{explorationSubject:"화학"}})).code,200);assert.equal(f.quotaCalls,1);
 });
 
-test("recoverable exploration replies use one provider call and keep the explanation",async()=>{
-  for(const reply of [
+test("recoverable exploration replies keep the explanation and review only valid candidates",async()=>{
+  for(const [i,reply] of [
     `설명입니다.\n\`\`\`json\n${JSON.stringify({...explorationReply,intro:"설명".repeat(700)})}\n\`\`\``,
     JSON.stringify({intro:"활동의 온도 선택과 구조의 연결 [R1]",choices:[{question:"내 온도 선택의 의미는?",connection:"온도 기록과 연결"}]}),
-    JSON.stringify({intro:"활동과 개념의 연결 [R1]",choices:[]})]) {
+    JSON.stringify({intro:"활동과 개념의 연결 [R1]",choices:[]})].entries()) {
     const f=fixture({raw:JSON.stringify({choices:[{message:{content:reply},finish_reason:"stop"}]})});
     const result=await f.call({body:{explorationPath:[],explorationSubject:"생명과학"}});
-    assert.equal(result.code,200);assert.ok(result.body.exploration.intro);assert.equal(f.providerCalls.length,1);assert.equal(f.quotaCalls,1);
+    assert.equal(result.code,200);assert.ok(result.body.exploration.intro);assert.equal(f.providerCalls.length,[3,2,2][i]);assert.equal(f.quotaCalls,1);
     if(!result.body.exploration.choices.length) assert.match(result.body.warning,/직접 주제를 입력/);
   }
 });
@@ -403,7 +414,7 @@ test("both reports and Crossref abstracts reach a single joint analysis, only va
   const query=queries[0].searchParams.get("query.title");
   assert.match(query,/solar photovoltaic/);
   assert.match(query,/temperature/);
-  assert.equal(f.providerCalls.length,1);
+  assert.equal(f.providerCalls.length,3);
   const context=JSON.parse(f.providerCalls[0].options.body).messages[1].content;
   assert.match(context,/PRIVATE_EXCERPT/);
   assert.match(context,/온도 비교/);
@@ -478,6 +489,95 @@ test("reports stage durations without exposing student data or credentials",asyn
   for(const value of Object.values(response.body.timings)) assert.ok(Number.isFinite(value) && value>=0);
 });
 
+const draftNames=["소음","일조","구름","건물","습도","미세먼지","산림","바람","도심","해안"];
+const draft=(name,i)=>({...nextStep,title:name+" 조건의 전환점",question:name+" 조건에서 전환점 예측이 달라질까?",
+  connection:"[R1] 기온과 [R2] 변화율의 관계를 비교해요.",sourceRefs:["R1","R2"],index:i});
+const review=(id,overrides={})=>({id,scores:[3,4,4,3],novel:true,integrated:true,supported:true,paperRequired:false,
+  group:id,reason:"다른 기간에도 같은 판단이 되는지 확인해요.",...overrides});
+function draftFixture(choices,options={}) {
+  const text=JSON.stringify({analysis:"01 탐구활동 요약\n기록의 공통 문제\n02 기존 탐구활동의 보완점\n다른 지역 검증이 필요해요.",
+    exploration:{intro:"변화의 시점을 찾아요.",choices}});
+  return fixture({tables:{research_records:{data:[
+    {title:"학교 발전량 조사",content:"기온에 따른 발전량 변화를 비교했다."},
+    {title:"기온 추이",content:"온도를 날짜별로 비교했다."}
+  ]}},raw:JSON.stringify({choices:[{message:{content:text}}]}),...options});
+}
+
+test("independently reviews ten drafts against the reports and selects three distinct highest scoring questions",async()=>{
+  const roadmap=["기온과 발전량의 관계를 찾아요.","미분으로 전환점을 예측해요.","새 지역의 오차를 비교해요."];
+  const f=draftFixture(draftNames.map(draft),{judge:({candidates})=>({
+    roadmap,reviews:candidates.map(({id})=>review(id,{
+      scores:id>=7 ? [5,5,5,id===7 ? 3 : 4] : [3,3,3,3],
+      group:id===9 ? 8:id,integrated:id!==10,
+    })).reverse(),
+  })});
+  const response=await f.call();
+  assert.equal(response.code,200);assert.equal(f.quotaCalls,1);
+  assert.equal(f.providerCalls.length,2);
+  const [generate,judge]=f.providerCalls.map(call=>JSON.parse(call.options.body));
+  assert.match(generate.messages[0].content,/정확히 10개/);
+  assert.match(judge.messages[0].content,/독립 심사자/);
+  assert.equal(judge.messages.length,2);
+  assert.equal(judge.model,generate.model);
+  assert.match(judge.messages[1].content,/기온에 따른 발전량 변화를 비교했다/);
+  assert.equal(JSON.parse(judge.messages[1].content).candidates.length,10);
+  const {analysis,exploration}=response.body;
+  assert.deepEqual(exploration.choices.map(c=>c.title),[7,6,0].map(i=>draftNames[i]+" 조건의 전환점"));
+  assert.equal(exploration.choices[0].score,19);
+  assert.deepEqual(exploration.review.roadmap,roadmap);
+  assert.equal(exploration.review.generated,10);
+  assert.match(analysis,/05 종합 추천\s+\*\*바람 조건/);
+  assert.doesNotMatch(analysis,/해안 조건|도심 조건/);
+});
+
+test("rejects a nominal two-course link, redesigns once and rechecks the finalists",async()=>{
+  const weak={...draft("기온"),title:"기온에 따른 발전량 변화",question:"기온이 오르면 발전량은 어떻게 바뀔까?",
+    bridge:"발전량 추이",courses:[
+      {subject:"미적분Ⅱ",area:"미분법",role:"발전량 추이를 제목에 써요."},
+      {subject:"확률과 통계",area:"통계",role:"발전량 추이를 표지에 적어요."}
+    ]};
+  let round=0;
+  const f=draftFixture([weak,draft("습도")],{revisions:[draft("계절"),draft("도심"),draft("일조")],
+    judge:({candidates})=>{round++;return {reviews:candidates.map(({id,title})=>review(id,
+      title===weak.title ? {integrated:false,novel:false,reason:"제목과 표지는 학문적 융합이 아니에요."} :
+      title.startsWith("도심") ? {supported:false} : {}))};}});
+  const result=await f.call();
+  assert.equal(result.code,200);
+  assert.equal(f.providerCalls.length,4);assert.equal(round,2);assert.equal(f.quotaCalls,1);
+  assert.match(JSON.parse(f.providerCalls[2].options.body).messages[1].content,/제목과 표지는 학문적 융합/);
+  assert.equal(result.body.exploration.review.redesigned,3);
+  assert.equal(result.body.exploration.choices.length,3);
+  assert.doesNotMatch(JSON.stringify(result.body),/표지에 적어요|도심 조건/);
+});
+
+test("no fabricated paper, repeated study, weak criterion or unreviewed option is promoted",async()=>{
+  const f=draftFixture(draftNames.slice(0,5).map(draft),{judge:()=>({reviews:[
+    review(1,{paperRequired:true}),review(2,{novel:false}),review(3,{scores:[5,5,5,2]}),
+    review(4),review(4),review(999)
+  ]})});
+  const result=await f.call();
+  assert.deepEqual(result.body.exploration.choices,[]);
+  assert.doesNotMatch(result.body.analysis,/05 종합 추천/);
+  assert.match(result.body.warning,/검증된 주제가 없어요/);
+  const offline=draftFixture(draftNames.map(draft),{judge:()=>null});
+  const failed=await offline.call();
+  assert.equal(failed.code,200);
+  assert.deepEqual(failed.body.exploration.choices,[]);
+  assert.match(failed.body.warning,/심사를 일부 완료하지 못해/);
+  assert.equal(offline.providerCalls.length,2);
+});
+
+test("a short deadline keeps passing topics without starting an unaffordable redesign",async()=>{
+  const f=draftFixture([draft("일조"),draft("지역")],{timeoutMs:15000,
+    judge:()=>({reviews:[review(1),review(2,{novel:false})]})});
+  const result=await f.call();
+  assert.equal(f.providerCalls.length,2);
+  assert.equal(result.body.exploration.choices.length,1);
+  assert.equal(result.body.exploration.review.incomplete,true);
+  assert.match(result.body.analysis,/04 후속 탐구활동\n/);
+  assert.doesNotMatch(result.body.analysis,/세 가지|지역 조건/);
+});
+
 test("server persistence receives authenticated source context and finishes before success is returned",async()=>{
   let saved=false;
   const f=fixture({onResult:async(payload,context)=>{await Promise.resolve();assert.equal(context.user.id,user.id);assert.equal(context.records[0].title,"효소 실험");payload.noteId="persisted-note";saved=true;}});
@@ -489,7 +589,7 @@ test("accidental foreign narration gets one bounded Korean rewrite using the sam
   const fixed=JSON.stringify({"0":"1. 핵심 흐름\n온도를 **비교**해요."});
   const envelope=value=>JSON.stringify({choices:[{message:{content:value}}]});
   const f=fixture({providerResponses:[{raw:envelope(content)},{raw:envelope(fixed)}]});
-  const response=await f.call();assert.equal(response.code,200);assert.match(response.body.analysis,/\*\*비교\*\*/);assert.doesNotMatch(response.body.analysis,/比較/);assert.equal(f.providerCalls.length,2);assert.equal(f.quotaCalls,1);
+  const response=await f.call();assert.equal(response.code,200);assert.match(response.body.analysis,/\*\*비교\*\*/);assert.doesNotMatch(response.body.analysis,/比較/);assert.equal(f.providerCalls.length,3);assert.equal(f.quotaCalls,1);
 });
 
 

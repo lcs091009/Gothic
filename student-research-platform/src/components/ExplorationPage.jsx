@@ -65,10 +65,15 @@ export default function ExplorationPage({seed,records,files,extraContext,onBack,
             <p>{choice.newStep}</p>
             <strong>두 과목을 잇는 근거 · {choice.bridge}</strong>
             {choice.courses.map(course=><p key={course.subject}>
-              <strong>{course.subject} · {course.semesters.join("·")}학기 · {course.area}</strong><br />
+              <strong>{course.subject} · {course.semesters?.length ? course.semesters.join("·")+"학기" : "연계 제안"} · {course.area}</strong><br />
               {course.role}
             </p>)}
           </div>}
+          {choice.reviewReason && <p><strong>선정 이유</strong> {choice.reviewReason}</p>}
+          {choice.scores?.length===4 && <details><summary>AI 심사 · {choice.score}/20점</summary>
+            <div className="topic-score">{["독창성","심화 수준","융합성","실현 가능성"].map((label,i)=><span key={label}>{label} {choice.scores[i]}/5</span>)}</div>
+            <small>주제 간 비교를 위한 AI 평가예요. 학생의 성적이나 입시 평가와는 무관해요.</small>
+          </details>}
           <details><summary>이 주제를 추천한 이유</summary><p>{choice.question}</p><p><ExplorationEmphasis text={choice.connection || choice.why || "자료와의 연결 근거를 확인해 주세요."} /></p></details>
           <button type="button" disabled={!latest || loading || readOnly} onClick={()=>{const next=choice.subject || subject;setSubject(next);generate([choice.question],true,next,{sources:choice.sources || [],subject:next,title:choice.title});}}>이 주제로 탐구하기 →</button>
         </article>)}</div>}

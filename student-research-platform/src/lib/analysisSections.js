@@ -5,6 +5,9 @@ export function analysisSections(text) {
   const headings=lines.map(line=>line.trim().replace(/^#{1,6}\s*/,"").replace(/\*\*/g,"")
     .replace(/^(?:0?[1-5]|[①②③④⑤])[.．):、\s]*/,"").replace(/\s*[:：]$/,"")
     .replace(/^기록 보완과 선택 가능한 준비$/,legacyTitles[3]));
+  if(headings.includes("후속 탐구활동")) {
+    return splitSections(lines, headings, feedbackTitles.map((title,i)=>i===3 ? "후속 탐구활동" : title));
+  }
   if(headings.includes("교과과정과 연계한 발전 방향")) {
     return splitSections(lines, headings, feedbackTitles.map((title,i)=>i===2 ? "교과과정과 연계한 발전 방향" : title));
   }

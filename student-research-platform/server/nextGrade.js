@@ -46,7 +46,7 @@ export const PROGRESSION_RULES=`
 `;
 
 export const PROGRESSION_FORMAT=`
-academic.nextGrade가 있으면 각 choice에 다음 필드를 반드시 추가한다.
+각 choice에 다음 필드를 반드시 추가한다. academic.nextGrade가 없으면 과목과 개념은 제안으로만 쓰고 학년·학기는 지어내지 않는다.
 "courses":[{"subject":"편제 과목명","area":"areas 중 하나","role":"이 개념으로 산출할 구체적인 결과"},{"subject":"다른 과목명","area":"areas 중 하나","role":"앞 결과를 받아 검증하는 구체적 방법"}],
 "bridge":"첫 과목에서 얻어 두 번째 과목에서 사용할 특정 지표·예측·분류의 짧은 이름",
 "newStep":"기존 자료로는 구분하지 못한 설명과 이번에 새로 판단할 내용",
@@ -75,32 +75,39 @@ function verifiedCourse(entry,plan) {
 
 // Only use server-verified course/semester labels. The model supplies the
 // proposed operations, never the school's timetable or enrollment status.
-export function progressionChoices(choices,data) {
+export function progressionChoices(choices,data,limit=3) {
   const plan=data.academic.nextGrade;
-  if(!plan) return choices;
   const prior=new Set([...data.activities.map(item=>item.title),...data.teacherMaterials.map(item=>item.fileName),
     ...data.documents.map(item=>item.fileName.replace(/\.[a-z0-9]+$/i,""))].map(topicKey).filter(key=>key.length>=5));
+  const previousQuestions=new Set();
+  for(const body of [...data.activities.map(a=>a.content),...data.documents.map(d=>d.text)]) {
+    for(const sentence of (body || "").split(/[.?!。\n]/)) {
+      const key=topicKey(sentence.replace(/^\s*(?:기존\s*)?(?:탐구\s*)?(?:주제|질문|목적)\s*[:：]\s*/,""));
+      if(key.length>=8) previousQuestions.add(key);
+    }
+  }
   const accepted=[];
   for(const choice of choices) {
     if(choice.courses?.length!==2 || !choice.connection ||
       [choice.newStep,choice.method,choice.interpretation,choice.why].some(text=>normalize(text).length<8)) continue;
-    const pair=choice.courses.map(entry=>verifiedCourse(entry,plan));
+    const pair=plan ? choice.courses.map(entry=>verifiedCourse(entry,plan)) : choice.courses;
+    if(!plan && pair.some(course=>!course.subject || !course.area || normalize(course.role).length<8)) continue;
     if(pair.some(course=>!course) || pair[0].subject===pair[1].subject ||
       normalize(pair[0].role)===normalize(pair[1].role)) continue;
     const bridge=normalize(choice.bridge);
     if(bridge.length<2 || /^(?:자료|결과|실험결과|데이터|그래프|분석결과|측정값)$/.test(bridge) ||
        !pair.every(course=>normalize(course.role).includes(bridge))) continue;
-    if(prior.has(topicKey(choice.title)) || prior.has(topicKey(choice.question))) continue;
+    if([choice.title,choice.question].some(value=>prior.has(topicKey(value)) || previousQuestions.has(topicKey(value)))) continue;
     if(data.independentSources.length>1) {
       const citations=new Set(choice.connection.match(/\b[RTD]\d+\b/g) || []);
       for(const doc of data.documents) if(citations.has(doc.ref)) citations.add(doc.parent);
       if(choice.sourceRefs.filter(ref=>citations.has(ref)).length<2) continue;
     }
     const subject=pair.map(c=>c.subject).join(" × ");
-    accepted.push({...choice,courses:pair,subject,targetGrade:plan.grade});
+    accepted.push({...choice,courses:pair,subject,targetGrade:plan?.grade || '융합 탐구'});
     prior.add(topicKey(choice.title));
     prior.add(topicKey(choice.question));
-    if(accepted.length===3) break;
+    if(accepted.length===limit) break;
   }
   return accepted;
 }
@@ -108,19 +115,19 @@ export function progressionChoices(choices,data) {
 // Render the report and cards from the same checked choices, so a rejected
 // repeat cannot reappear as the recommended topic in the prose.
 export function progressionReport(analysis,choices,plan) {
-  if(!plan) return analysis;
   const opening=analysis.split(/^\s*(?:#+\s*)?(?:\*\*)?0?[345][.)\s]+(?:심화·융합|교과과정|후속 탐구|종합 추천|다음 탐구|기록 보완)/m)[0].trim();
   if(!choices.length) return opening || "다음 학년의 두 과목을 함께 적용할 근거가 부족해요.";
   const best=choices[0];
   const parts=[opening,"03 심화·융합 탐구 방향",best.newStep,best.connection,
-    "04 후속 탐구활동 세 가지"];
+    choices.length===3 ? "04 후속 탐구활동 세 가지" : "04 후속 탐구활동"];
   for(const [index,c] of choices.entries()) {
     parts.push(`**${index+1}. ${c.title}**`,`① 주제와 목적 · ${c.question}`);
     if(index) parts.push(c.newStep,c.connection);
-    parts.push(`② 탐구 방법 · ${plan.grade} ${c.subject} · 연결할 근거는 **${c.bridge}**`);
+    parts.push(`② 탐구 방법 · ${plan?.grade || "융합 탐구"} ${c.subject} · 연결할 근거는 **${c.bridge}**`);
     for(const course of c.courses) parts.push(`**${course.subject} · ${course.area}** · ${course.role}`);
     parts.push(c.method,`③ 결과 해석 · ${c.interpretation}`);
   }
-  parts.push("05 종합 추천",`**${best.title}** · ${plan.grade} ${best.subject}`,best.why);
+  parts.push("05 종합 추천",`**${best.title}** · ${plan?.grade || "융합 탐구"} ${best.subject}`,best.why);
+  if(best.reviewReason) parts.push(best.reviewReason);
   return parts.join("\n\n");
 }

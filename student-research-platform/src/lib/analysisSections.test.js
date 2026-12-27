@@ -7,6 +7,12 @@ test("융합 탐구 방향은 세 번째 항목에 표시한다", () => {
   assert.equal(sections[2].title, "심화·융합 탐구 방향");
   assert.equal(sections[2].lines.length, 1);
 });
+test("partial recommendations keep the fourth chapter without claiming three results",()=>{
+  const sections=analysisSections("04 후속 탐구활동\n추천 하나\n05 종합 추천\n선정 근거");
+  assert.equal(sections[3].title,"후속 탐구활동");
+  assert.deepEqual(sections[3].lines,["추천 하나"]);
+  assert.deepEqual(sections[4].lines,["선정 근거"]);
+});
 
 test("PDF feedback keeps all five sections and activity labels", () => {
   const sections = analysisSections("01 탐구활동 요약\n요약\n02 기존 탐구활동의 보완점\n보완\n03 교과과정과 연계한 발전 방향\n교과\n04 후속 탐구활동 세 가지\n① 주제와 목적\n**05 종합 추천**\n추천");
