@@ -1,5 +1,15 @@
 import {materialOptions} from "./analysisMaterials.js";
 export const DOCUMENT_TEXT_BUDGET=500_000;
+// Allocate a fair share to each source, returning unused space to longer ones.
+export function textBudgets(lengths,total) {
+  const result=[];
+  const order=lengths.map((_,i)=>i).sort((a,b)=>lengths[a]-lengths[b]);
+  for(const [index,i] of order.entries()) {
+    result[i]=Math.min(lengths[i],Math.floor(total/(lengths.length-index)));
+    total-=result[i];
+  }
+  return result;
+}
 const validId=id=>typeof id==="string" && /^[\w-]{1,200}$/.test(id) && !id.startsWith("__");
 export function analysisDocuments(records,files) {
   const byId=new Map();
@@ -19,8 +29,8 @@ export function sampleDocument(text,budget) {
   return Array.from({length:pieces},(_,i)=>text.slice(Math.floor((text.length-part)*i/(pieces-1)),Math.floor((text.length-part)*i/(pieces-1))+part)).join(marker).slice(0,budget);
 }
 export function packDocumentTexts(documents) {
-  const share=Math.floor(DOCUMENT_TEXT_BUDGET/Math.max(1,documents.length));
-  return documents.map(file=>({...file,text:sampleDocument(file.text,share),partial:file.partial || file.text.length>share}));
+  const shares=textBudgets(documents.map(file=>file.text.length),DOCUMENT_TEXT_BUDGET);
+  return documents.map((file,i)=>({...file,text:sampleDocument(file.text,shares[i]),partial:file.partial || file.text.length>shares[i]}));
 }
 export function validDocumentTexts(documents) {
   if(!Array.isArray(documents)) return false;

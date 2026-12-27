@@ -1,5 +1,10 @@
 .analysis-workspace { display:grid; grid-template-columns:190px minmax(0,1fr); gap:28px; min-height:640px; color:#293e31; }
 .analysis-workspace-nav { border-right:1px solid #dfe7df; padding-right:20px; }
+.analysis-papers { background:#f4f8f4; padding:14px 18px; margin:14px 0; border-radius:14px; overflow-wrap:anywhere; font-size:14px; line-height:1.6; }
+.analysis-papers summary { color:#294d36; cursor:pointer; font-weight:700; }
+.analysis-papers div { display:grid; gap:4px; border-top:1px solid #dfe7df; padding:12px 0; }
+.analysis-papers a { color:#185942; text-decoration:underline; text-underline-offset:3px; }
+.analysis-papers small { color:#4b6355; }
 .analysis-workspace-nav h2 { margin:12px 0 24px; font-size:23px; }
 .analysis-workspace button { border:1px solid #d8e3d8; border-radius:14px; padding:11px 14px; background:#fff; color:#466650; cursor:pointer; font:inherit; transition:transform 160ms,background 160ms; }
 .analysis-workspace button:hover:not(:disabled) { transform:translateY(-2px); background:#f0f6ef; }

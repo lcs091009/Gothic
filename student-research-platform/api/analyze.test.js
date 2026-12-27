@@ -32,6 +32,7 @@ function fixture(overrides = {}) {
     async rpc(name) { quotaCalls++; assert.equal(name, "consume_ai_analysis_quota"); return overrides.quota || { data: { allowed: true } }; },
   };
   const handler = createAnalyzeHandler({ env: overrides.env || env, clientFactory: () => client,
+    fetchPapers:overrides.fetchPapers || (async()=>({ok:false})),
     logger: { warn: (...args) => logs.push(args) },fallbackModel:overrides.fallbackModel===undefined ? "google/gemma-4-31b-it":overrides.fallbackModel,onResult:overrides.onResult,timeoutMs:overrides.timeoutMs,
     fetchImpl: async (url, options) => {
       providerCalls.push({ url, options });
@@ -364,6 +365,61 @@ test("truncated exploration keeps complete explanation and warns without another
 });
 
 const bodyText=(id,text)=>({id,text,characters:text.length,pages:2,unreadPages:0,partial:false});
+test("both reports and Crossref abstracts reach a single joint analysis, only valid references survive",async()=>{
+  const abstract="Solar photovoltaic temperature effect and energy output are compared across test conditions. ".repeat(2);
+  const text=JSON.stringify({analysis:"01 탐구활동 요약\n[R1]과 [R2]를 연결해요. [P1] [P99]",
+    exploration:{intro:"출력과 온도를 함께 비교해요.",choices:[
+      {question:"패널 온도에 따라 발전량이 어떻게 변할까요?",connection:"측정 조건과 출력의 관계 [P1]",sourceRefs:["R1","R2"]},
+      {question:"단독 주제",connection:"첨부를 중복 사용",sourceRefs:["R1","D1","R99"]},
+    ]}});
+  const queries=[];
+  const f=fixture({tables:{research_records:{data:[
+    {title:"태양광 PRIVATE_NAME",content:"패널 측정",drive_file_id:"doc",drive_file_name:"출력.pdf"},
+    {title:"온도",content:"온도 비교"}]}},
+    fetchPapers:async(url,options)=>{
+      queries.push(url);
+      assert.equal(options.headers.Authorization,undefined);
+      return {ok:true,json:async()=>({message:{items:[
+        {title:["Solar effect"],DOI:"10.1234/test",published:{"date-parts":[[2022]]},abstract:"<jats:p>"+abstract+"</jats:p>"},
+        {title:["Untrusted link"],DOI:"javascript:alert(1)",published:{"date-parts":[[2022]]},abstract},
+      ]}})};
+    },raw:JSON.stringify({choices:[{message:{content:text}}]})});
+  const response=await f.call({body:{documentTexts:[bodyText("doc","PRIVATE_EXCERPT")]}});
+  assert.equal(response.code,200);
+  assert.equal(queries.length,1);
+  assert.equal(queries[0].origin,"https://api.crossref.org");
+  assert.doesNotMatch(queries[0].href,/PRIVATE|student-1|gochon/);
+  const query=queries[0].searchParams.get("query.title");
+  assert.match(query,/solar photovoltaic/);
+  assert.match(query,/temperature/);
+  assert.equal(f.providerCalls.length,1);
+  const context=JSON.parse(f.providerCalls[0].options.body).messages[1].content;
+  assert.match(context,/PRIVATE_EXCERPT/);
+  assert.match(context,/온도 비교/);
+  assert.match(context,/Solar photovoltaic/);
+  assert.doesNotMatch(context,/jats:p/);
+  const {analysis,exploration,scope}=response.body;
+  assert.doesNotMatch(analysis,/P99/);
+  assert.equal(exploration.choices.length,1);
+  assert.equal(exploration.choices[0].sources.length,2);
+  assert.equal(scope.literature.papers.length,1);
+  assert.equal(scope.literature.papers[0].cited,true);
+  assert.equal(scope.literature.papers[0].doi,"10.1234/test");
+  assert.doesNotMatch(JSON.stringify(response.body),/Solar photovoltaic/);
+});
+
+test("two attachments from one teacher bundle are combined even when paper lookup fails",async()=>{
+  const f=fixture({tables:{research_records:{data:[]},teacher_shared_files:{data:[{id:materialId,file_name:"과제",attachments:[{id:"a",name:"풍력.pdf"},{id:"b",name:"전력.pdf"}]}]}},
+    fetchPapers:async()=>{throw new Error("offline");},
+    raw:JSON.stringify({choices:[{message:{content:JSON.stringify({intro:"자료 비교",choices:[
+      {question:"발전량 차이",connection:"풍속과 전력 비교",sourceRefs:["D1","D2"]},
+      {question:"첨부와 묶음 중복",connection:"한 파일만 사용",sourceRefs:["D1","T1"]},
+    ]})}}]})});
+  const response=await f.call({body:{explorationPath:[],documentTexts:[bodyText("a","풍력"),bodyText("b","전력")]}});
+  assert.equal(response.code,200);
+  assert.equal(response.body.exploration.literature.status,"unavailable");
+  assert.deepEqual(response.body.exploration.choices.map(c=>c.sources.map(s=>s.topic)),[["풍력.pdf","전력.pdf"]]);
+});
 test("authorized attachment bodies reach initial and follow-up prompts, with file citations",async()=>{
   const f=fixture({tables:{research_records:{data:[{id:selectedId,title:"내 활동",drive_file_id:"own-file",drive_file_name:"내 원본.pdf"}]},teacher_shared_files:{data:[{id:materialId,student_email:user.email,file_name:"선생님 과제",attachments:[{id:"teacher-file",name:"수업 자료.pdf"}]}]}},raw:JSON.stringify({choices:[{message:{content:JSON.stringify({intro:"두 자료의 효소 개념 [D1, D2]",choices:[],guidelines:[{title:"준비",detail:"온도 비교 기준을 선택해 보세요.",question:"내 기준은?"}]})}}]})});
   const response=await f.call({body:{selectedRecordIds:[selectedId],selectedTeacherFiles:[{materialId,attachmentId:"teacher-file"}],documentTexts:[bodyText("own-file","내 문서의 촉매"),bodyText("teacher-file","선생님 문서의 활성화 에너지")],explorationPath:["효소의 온도 영향"],explorationSubject:"생명과학"}});
@@ -394,12 +450,12 @@ test("initial structured response renders analysis separately from recommendatio
 });
 
 test("initial and follow-up requests both ask for natural polite guidance, with validated source labels",async()=>{
-  const reply={...explorationReply,choices:explorationReply.choices.map(choice=>({...choice,subject:"화학",sourceRefs:["R2"]}))};
+  const reply={...explorationReply,choices:explorationReply.choices.map(choice=>({...choice,subject:"화학",sourceRefs:["R2","R1"]}))};
   for(const explorationPath of [undefined,[]]) {
     const text=explorationPath===undefined ? JSON.stringify({analysis:"1. 핵심 흐름\n교과 연결",exploration:reply}) : JSON.stringify(reply);
     const f=fixture({tables:{research_records:{data:[{subject:"수학",title:"함수 비교"},{subject:"생명과학",title:"효소 실험"}]}},raw:JSON.stringify({choices:[{message:{content:text}}]})});
     const response=await f.call({body:{...(explorationPath===undefined ? {}:{explorationPath})}});
-    assert.equal(response.code,200);assert.deepEqual(response.body.exploration.choices[0].sources,[{subject:"생명과학",topic:"효소 실험"}]);
+    assert.equal(response.code,200);assert.deepEqual(response.body.exploration.choices[0].sources,[{subject:"생명과학",topic:"효소 실험"},{subject:"수학",topic:"함수 비교"}]);
     assert.equal(response.body.exploration.choices[0].sourceRefs,undefined);
     assert.match(JSON.parse(f.providerCalls[0].options.body).messages[0].content,/자연스러운 해요체/);
   }
