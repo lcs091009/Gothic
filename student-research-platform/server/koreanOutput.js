@@ -7,7 +7,10 @@ export async function ensureKoreanOutput(value,rewrite) {
   const result=structuredClone(value),fields=[];
   const add=(object,key)=>{if(typeof object?.[key]==="string" && unexpectedLanguage(object[key])) fields.push({object,key,id:String(fields.length),text:object[key]});};
   add(result,"analysis");add(result.exploration,"intro");
-  for(const choice of result.exploration?.choices || []) for(const key of ["title","subject","question","why","connection"]) add(choice,key);
+  for(const choice of result.exploration?.choices || []) {
+    for(const key of ["title","subject","question","why","connection","bridge","newStep","method","interpretation"]) add(choice,key);
+    for(const course of choice.courses || []) add(course,"role");
+  }
   for(const guide of result.exploration?.guidelines || []) for(const key of ["title","detail","question"]) add(guide,key);
   if(!fields.length) return {...result,languageAdjusted:false,languageOmitted:false};
   let replacements={};try {replacements=await rewrite(fields.slice(0,10).map(({id,text})=>({id,text})));}catch { /* Keep complete Korean sentences if a bounded rewrite is unavailable. */ }

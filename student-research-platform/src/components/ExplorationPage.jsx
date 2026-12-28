@@ -4,6 +4,7 @@ import ExplorationEmphasis from "./ExplorationEmphasis.js";
 import SubjectConnection from "./SubjectConnection";
 import SubjectFocus from "./SubjectFocus";
 import ExplorationLoading from "./ExplorationLoading";
+import PaperReferences from "./PaperReferences";
 import {explorationContextPath} from "../lib/explorationPath";
 import {useEffect,useRef,useState} from "react";
 import {supabase} from "../lib/supabaseClient";
@@ -29,7 +30,7 @@ export default function ExplorationPage({seed,records,files,extraContext,onBack,
     try {
       const {data,error:authError}=await supabase.auth.getSession();if(controller.signal.aborted) return;
       if(authError || !data.session?.access_token) throw new Error("다시 로그인한 뒤 탐구를 이어가 주세요.");
-      const result=await runAnalysisJob({extraContext,documentTexts:requestDocumentTexts(documentTexts,[nextSubject,...explorationContextPath(path)].join(" ")),explorationSubject:nextSubject.trim(),selectedRecordIds:records.map(record=>record.id),selectedTeacherFiles:files.map(file=>({materialId:file.materialId,attachmentId:file.id})),explorationPath:explorationContextPath(path),...(noteId ? {noteId}:{})},
+      const result=await runAnalysisJob({extraContext,documentTexts:requestDocumentTexts(documentTexts,[extraContext,...explorationContextPath(path)].join(" ")),explorationSubject:nextSubject.trim(),selectedRecordIds:records.map(record=>record.id),selectedTeacherFiles:files.map(file=>({materialId:file.materialId,attachmentId:file.id})),explorationPath:explorationContextPath(path),...(noteId ? {noteId}:{})},
         {signal:controller.signal,getToken:()=>getAnalysisAccessToken(supabase.auth)});
       if(controller.signal.aborted) return;
       if(!result.exploration) throw new Error("탐구 안내를 받지 못했어요. 선택한 주제는 유지됩니다.");
@@ -55,9 +56,24 @@ export default function ExplorationPage({seed,records,files,extraContext,onBack,
       {latest && loading && <ExplorationLoading onCancel={cancel} />}
       {latest && error && <div className="analysis-workspace-error" role="alert"><p>{error}</p><button type="button" onClick={()=>generate(step.path,false)}>다시 시도</button></div>}
       {step.result && <>
+        <PaperReferences literature={step.result.literature} />
         <article className="analysis-section" aria-live="polite">{chosen ? <p className="exploration-key-point"><ExplorationEmphasis text={step.result.intro} /></p>:<details><summary>추천 근거 요약 보기</summary><p className="exploration-key-point"><ExplorationEmphasis text={step.result.intro} /></p></details>}</article>
         {!chosen && !!step.result.choices.length && <div className="exploration-choices">{step.result.choices.map(choice=><article className="exploration-choice-card" key={choice.question}>
           <SubjectConnection sources={choice.sources || []} subject={choice.subject || subject} /><h4>{choice.title}</h4>
+          {choice.courses?.length===2 && <div className="exploration-progression">
+            <strong>{choice.targetGrade} 연계 · 새로 확인할 점</strong>
+            <p>{choice.newStep}</p>
+            <strong>두 과목을 잇는 근거 · {choice.bridge}</strong>
+            {choice.courses.map(course=><p key={course.subject}>
+              <strong>{course.subject} · {course.semesters?.length ? course.semesters.join("·")+"학기" : "연계 제안"} · {course.area}</strong><br />
+              {course.role}
+            </p>)}
+          </div>}
+          {choice.reviewReason && <p><strong>선정 이유</strong> {choice.reviewReason}</p>}
+          {choice.scores?.length===4 && <details><summary>AI 심사 · {choice.score}/20점</summary>
+            <div className="topic-score">{["독창성","심화 수준","융합성","실현 가능성"].map((label,i)=><span key={label}>{label} {choice.scores[i]}/5</span>)}</div>
+            <small>주제 간 비교를 위한 AI 평가예요. 학생의 성적이나 입시 평가와는 무관해요.</small>
+          </details>}
           <details><summary>이 주제를 추천한 이유</summary><p>{choice.question}</p><p><ExplorationEmphasis text={choice.connection || choice.why || "자료와의 연결 근거를 확인해 주세요."} /></p></details>
           <button type="button" disabled={!latest || loading || readOnly} onClick={()=>{const next=choice.subject || subject;setSubject(next);generate([choice.question],true,next,{sources:choice.sources || [],subject:next,title:choice.title});}}>이 주제로 탐구하기 →</button>
         </article>)}</div>}

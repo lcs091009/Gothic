@@ -145,7 +145,7 @@ function AiAnalysisPage({ academicProfile, records = [], teacherSharedFiles = []
       clearTimeout(timeout);
       const inputs={...requestInputs,documentTexts};
       setResultInputs(inputs);
-      const data=await runAnalysisJob({extraContext,explorationSubject:subject,documentTexts:requestDocumentTexts(documentTexts,[subject,extraContext].join(" ")),selectedRecordIds,
+      const data=await runAnalysisJob({extraContext,explorationSubject:subject,documentTexts:requestDocumentTexts(documentTexts,extraContext),selectedRecordIds,
         selectedTeacherFiles:selectedFiles.map(file=>({materialId:file.materialId,attachmentId:file.id})),budgetMs:Math.max(1000,Math.min(110000,120000-(Date.now()-preparationStartedAt)))},
         {signal:controller.signal,getToken:()=>getAnalysisAccessToken(supabase.auth)});
       if(controller.signal.aborted) return;
@@ -236,9 +236,8 @@ function AiAnalysisPage({ academicProfile, records = [], teacherSharedFiles = []
       <div style={styles.noticeBox}>
         <h3 style={styles.infoTitle}>분석 방식</h3>
         <p style={styles.text}>
-          직접 선택한 기록 최대 48개의 개요와, 학기·과목을 고려해 고른 최대
-          20개의 본문을 참고합니다. 긴 본문은 앞부분과 끝부분을 발췌하며,
-          첨부 본문은 읽은 범위와 발췌 여부를 결과에 표시합니다. 긴 자료는 전체에서 발췌하고 선택 과목·질문과 관련된 내용을 우선 참고합니다. 보충 입력도 함께 분석합니다.
+          선택한 기록과 첨부를 함께 읽고 기존 활동으로 풀지 못한 질문을 찾아요. 1·2학년은 다음 학년 편제의 두 과목을 연결해 새 탐구를 추천해요. 개설과 수강 여부는 학교에서 확인해 주세요. 최대 48개 기록을 선택할 수 있어요. 기록 본문 합계 9만 6천 자, 첨부 합계 24만 자를 넘으면 자료별로 분량을 나눠 발췌해요.
+          관련 논문은 공개 학술 용어로 Crossref에서 검색해요. 검색에는 학생 이름이나 보고서 원문을 보내지 않아요.
         </p>
       </div>
 
